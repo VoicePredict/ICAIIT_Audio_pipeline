@@ -1,0 +1,22 @@
+name: pipeline
+channels:
+  - conda-forge
+  - nvidia
+dependencies:
+  - python=3.11
+  - pip
+  - ffmpeg
+  - libsndfile
+  - cudnn          
+  - pip:
+      - numpy==2.2.2
+      - soundfile==0.13.1
+      - soxr==0.5.0.post1
+      - requests==2.32.3
+      - scipy==1.15.1
+      - webrtcvad-wheels==2.0.11.post1
+      - faster-whisper==1.1.0
+      - ctranslate2==4.6.0
+      - rich==13.9.4
+      - jiwer==3.1.0
+      - deepfilternet
