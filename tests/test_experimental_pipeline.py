@@ -15,7 +15,6 @@ class TxtAligner:
 
 
 def main():
-    path_to_models = '/models/'
     # 1) load audio
     audio = Audio.from_wav_path("data/samples/example.wav").resample(16000)
 
@@ -24,7 +23,7 @@ def main():
 
     # 3) STT
     stt = FasterWhisperSTT(
-        model_size=path_to_models + "faster-whisper-large-v3",
+        model_size="/home/fila/models/faster-whisper-large-v3",
         device="cuda",
         compute_type="float16",
         vad_filter=False,

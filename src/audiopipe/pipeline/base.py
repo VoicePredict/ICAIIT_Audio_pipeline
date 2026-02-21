@@ -98,7 +98,7 @@ class BasePipeline(ABC):
         )
         dt_ms = (time.perf_counter() - t0) * 1000.0
         log.info(f"Pipeline end {self.__class__.__name__}: {dt_ms:.1f} ms")
-
+        debug["t_total_ms"] = float(dt_ms)
         return self._finalize(base_result, audio_dn, language=language, task=task)
 
 

@@ -2,6 +2,7 @@ from pathlib import Path
 
 from audiopipe.core_types import Audio
 from audiopipe.vad.silero import SileroVAD
+# если хочешь webrtc позже: from audiopipe.vad.webrtc import WebRtcVAD
 from audiopipe.stt.faster_whisper import FasterWhisperSTT
 
 
@@ -21,7 +22,7 @@ def main():
         print("  ...")
 
     # 3) STT
-    model_size="models/faster-whisper-large-v3"
+    model_size="/home/fila/models/faster-whisper-large-v3"
     stt = FasterWhisperSTT(
         model_size=model_size,
         device="cuda",

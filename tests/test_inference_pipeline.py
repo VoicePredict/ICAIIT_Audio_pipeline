@@ -10,7 +10,7 @@ def main():
     vad = SileroVAD(device="cpu", threshold=0.35)
 
     stt = FasterWhisperSTT(
-        model_size="models/faster-whisper-large-v3",
+        model_size="/home/fila/models/faster-whisper-large-v3",
         device="cuda",
         compute_type="float16",
         vad_filter=False,

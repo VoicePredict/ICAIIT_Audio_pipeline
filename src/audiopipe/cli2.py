@@ -2,13 +2,72 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Any
 
 from audiopipe.core_types import Audio
 from audiopipe.pipeline import PipelineConfig
 from audiopipe.pipeline.inference import InferencePipeline
 from audiopipe.pipeline.experimental import ExperimentalPipeline
+import json
 
+
+def write_report_json(report_path: str, args: Any, res: Any) -> None:
+    """
+    Write a single JSON report with:
+      - argv (argparse params)
+      - debug (pipeline debug dict)
+      - transcript
+      - optional experimental fields (reference, WER, measured SNR)
+      - optional pipeline_time_ms from debug
+    """
+    rp = Path(report_path)
+    rp.parent.mkdir(parents=True, exist_ok=True)
+
+    report = {
+        "argv": vars(args),
+        "debug": getattr(res, "debug", {}) or {},
+        "transcript": (getattr(getattr(res, "transcript", None), "text", None) or ""),
+    }
+
+    # experimental extras (if present)
+    reference_text = getattr(res, "reference_text", None)
+    if reference_text is not None:
+        report["reference"] = reference_text or ""
+
+    ev = getattr(res, "evaluation", None)
+    if ev is not None:
+        report["wer"] = float(getattr(ev, "wer", 0.0))
+        report["wer_details"] = {
+            "substitutions": int(getattr(ev, "substitutions", 0)),
+            "deletions": int(getattr(ev, "deletions", 0)),
+            "insertions": int(getattr(ev, "insertions", 0)),
+            "hits": int(getattr(ev, "hits", 0)),
+            "ref_words": int(getattr(ev, "ref_words", 0)),
+            "hyp_words": int(getattr(ev, "hyp_words", 0)),
+            "meta": getattr(ev, "meta", None),
+        }
+
+    measured_snr = getattr(res, "measured_active_snr_db", None)
+    if measured_snr is not None:
+        report["measured_active_snr_db"] = float(measured_snr)
+
+    # timing
+    dbg = report["debug"]
+    if isinstance(dbg, dict) and "t_total_ms" in dbg:
+        report["pipeline_time_ms"] = float(dbg["t_total_ms"])
+
+    rp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def base_stem(path: str) -> str:
+    return Path(path).stem
+
+def safe_tag(s: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in s)
+
+def step_name(stem: str, *tags: Optional[str]) -> str:
+    parts = [stem] + [safe_tag(t) for t in tags if t]
+    return "_".join(parts)
 
 def norm_none(s: Optional[str]) -> Optional[str]:
     if s is None:
@@ -61,6 +120,13 @@ def make_stt(name: str, *, model: Optional[str], device: str, compute_type: str,
     if name == "vosk":
         from audiopipe.stt.vosk import VoskSTT  # if implemented
         return VoskSTT(model_path=model)
+    if name in ("wav2vec2", "w2v2"):
+        from audiopipe.stt.wav2vec2 import Wav2Vec2STT
+        return Wav2Vec2STT(
+            model_id_or_path=model or "facebook/wav2vec2-base-960h",
+            device=device,
+            torch_dtype="float16" if (device == "cuda" and compute_type in ("float16", "fp16")) else "float32",
+        )
     raise ValueError(f"Unknown STT: {name}")
 
 
@@ -71,55 +137,38 @@ class TxtAligner:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="audiopipe", description="Run audio pipeline (inference / experimental WER)")
-
     p.add_argument("--audio", required=True, help="Path to input WAV")
     p.add_argument("--out", default="data/out", help="Output dir")
-
-    p.add_argument("--experimental", action="store_true", help="Compute WER using --ref")
     p.add_argument("--ref", default=None, help="Path to reference .txt (used only with --experimental)")
-
     p.add_argument("--language", default=None, help="e.g. en/de (default: auto)")
     p.add_argument("--task", default="transcribe", choices=["transcribe", "translate"])
-
     # STT (required)
-    p.add_argument("--stt", required=True, help="faster-whisper | vosk | ...")
+    p.add_argument("--stt", required=True, help="faster-whisper | wav2vec2| ...")
     p.add_argument("--stt-model", default=None, help="Model id or local path")
     p.add_argument("--stt-device", default="cpu", choices=["cpu", "cuda"])
     p.add_argument("--stt-compute-type", default="float32")
     p.add_argument("--stt-vad-filter", action="store_true")
     p.add_argument("--stt-word-ts", type=str, default="true", help="true/false (default true)")
-
     # VAD
     p.add_argument("--vad", default="none", help="none | silero | webrtc")
     p.add_argument("--vad-device", default="cpu", choices=["cpu", "cuda"])
     p.add_argument("--vad-threshold", type=float, default=0.35)
     p.add_argument("--vad-gap-s", type=float, default=0.3)
-
     # Denoise
     p.add_argument("--denoise", default="none", help="none | deepfilternet")
-
-    # Noise mixing (EXPERIMENTAL only)
+    # Eperimental 
+    p.add_argument("--experimental", action="store_true", help="Compute WER using --ref")
+    # Noise mixing 
     p.add_argument("--noise-wav", default="none", help="Path to noise WAV (used only with --experimental)")
     p.add_argument("--snr-db", type=float, default=None, help="Target SNR in dB (used only with --experimental + --noise-wav)")
-    p.add_argument(
-        "--use-oracle-vad",
-        type=str,
-        default="true",
-        help="true/false. If true, use oracle mask from CLEAN speech to set SNR (recommended).",
-    )
-
+    p.add_argument("--use-oracle-vad", type=str, default="true", help="true/false. If true, use oracle mask from CLEAN speech to set SNR (recommended).")
     # Resample
     p.add_argument("--target-sr", type=int, default=16000)
-
-    # Saving
-    p.add_argument(
-        "--save-mix",
-        type=str,
-        default="false",
-        help="true/false. If true and --experimental with noise, save mix/noise_scaled for listening.",
-    )
     p.add_argument("--log-level", default="INFO", help="DEBUG|INFO|WARNING|ERROR")
     p.add_argument("--log-file", default=None, help="Optional path to log file")
+
+    p.add_argument("--save-all-steps", default=None, help="If set, save audio artifacts for each step into this directory")
+    p.add_argument("--save-report", default=None, help="If set, write report JSON to this path (e.g. data/out/run1/report.json)")
 
     return p
 
@@ -131,10 +180,8 @@ def main(argv=None) -> int:
     setup_logging(args.log_level, log_file=args.log_file)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-
     # load + resample speech
     speech = Audio.from_wav_path(args.audio).resample(args.target_sr)
-
     # build components
     vad = make_vad(args.vad, device=args.vad_device, threshold=args.vad_threshold)
     denoiser = make_denoiser(args.denoise)
@@ -157,6 +204,13 @@ def main(argv=None) -> int:
     )
 
     if args.experimental:
+        
+        save_dir = args.save_all_steps
+        stem = base_stem(args.audio)
+        if save_dir is not None:
+            save_dir = Path(save_dir)
+            save_dir.mkdir(parents=True, exist_ok=True)
+
         if norm_none(args.ref) is None:
             raise SystemExit("--experimental requires --ref path to reference .txt")
         ref_text = Path(args.ref).read_text(encoding="utf-8").strip()
@@ -170,8 +224,6 @@ def main(argv=None) -> int:
                 raise SystemExit("--snr-db is required when --noise-wav is set")
             # load + resample noise
             noise_audio = Audio.from_wav_path(noise_wav).resample(args.target_sr)
-            if vad is None:
-                raise SystemExit("--noise-wav requires VAD (e.g. --vad silero), because mixing uses VAD mask")
 
         pipe = ExperimentalPipeline(stt=stt, vad=vad, denoiser=denoiser, aligner=TxtAligner(), config=cfg)
         res = pipe.run(
@@ -184,26 +236,21 @@ def main(argv=None) -> int:
             snr_db=float(args.snr_db) if args.snr_db is not None else 0.0,
             use_oracle_vad=str2bool(args.use_oracle_vad),
         )
+        if save_dir is not None:
+            speech.save_wav(str(save_dir / f"{step_name(stem, 'in')}.wav"))
+            res.audio_ready.save_wav(str(save_dir / f"{step_name(stem, 'ready', f'{res.audio_ready.sr}hz')}.wav"))
+            if res.audio_denoised is not None:
+                dn_tag = getattr(denoiser, "name", "denoised") if denoiser is not None else "denoised"
+                res.audio_denoised.save_wav(str(save_dir / f"{step_name(stem, dn_tag)}.wav"))
+            if getattr(res, "noise_scaled", None) is not None:
+                res.noise_scaled.save_wav(str(save_dir / f"{step_name(stem, 'noise_scaled')}.wav"))
+                res.audio_in.save_wav(str(save_dir / f"{step_name(stem, 'mix_in')}.wav"))
 
-        # Write outputs
-        (out_dir / "transcript.txt").write_text((res.transcript.text or "") + "\n", encoding="utf-8")
-        (out_dir / "reference.txt").write_text((res.reference_text or "") + "\n", encoding="utf-8")
-        if res.evaluation is not None:
-            (out_dir / "wer.txt").write_text(f"wer={res.evaluation.wer}\n", encoding="utf-8")
-
-        # Optional: save mix for listening (only if pipeline filled these fields)
-        if str2bool(args.save_mix) and apply_noise:
-            # Expecting ExperimentalPipelineResult to have `audio_used` already (it does via base.__dict__)
-            # and optional `noise_scaled`
-            try:
-                res.audio_used.to_wav_path(str(out_dir / "mix.wav"))
-            except Exception:
-                pass
-            try:
-                if getattr(res, "noise_scaled", None) is not None:
-                    res.noise_scaled.to_wav_path(str(out_dir / "noise_scaled.wav"))
-            except Exception:
-                pass
+        if args.save_report is not None:
+            rp = Path(args.save_report)
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            report = {"argv": vars(args), "debug": getattr(res, "debug", {}), "transcript": (res.transcript.text or "")}
+            write_report_json(args.save_report, args, res)
 
         print(res.transcript.text or "")
         if res.evaluation is not None:

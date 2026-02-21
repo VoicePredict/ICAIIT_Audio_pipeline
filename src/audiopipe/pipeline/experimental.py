@@ -15,6 +15,7 @@ from audiopipe.pipeline.results import (
     ExperimentalPipelineResult,
     WerResult,
 )
+from audiopipe.vad.silero import SileroVAD
 
 from audiopipe.augment.noise import mix_speech_and_noise_at_snr  # noqa: F401
 
@@ -72,25 +73,13 @@ class ExperimentalPipeline(InferencePipeline):
     InferencePipeline + (optional) add noise at SNR + (optional) reference + WER (jiwer).
     """
 
-    def __init__(
-        self,
-        *,
-        stt,
-        vad=None,
-        denoiser=None,
-        aligner: Optional[SubtitleAligner] = None,
-        config: PipelineConfig = PipelineConfig(),
-        text_norm: TextNormConfig = TextNormConfig(),
-    ):
+    def __init__(self, *, stt, vad=None, denoiser=None, aligner: Optional[SubtitleAligner] = None, config: PipelineConfig = PipelineConfig(),
+        text_norm: TextNormConfig = TextNormConfig()):
         super().__init__(stt=stt, vad=vad, denoiser=denoiser, config=config)
         self.aligner = aligner
         self.text_norm = text_norm
 
-    def run(
-        self,
-        audio: Audio,
-        *,
-        # --- experimental knobs ---
+    def run( self, audio: Audio, *,
         apply_noise: bool = False,
         noise: Optional[Audio] = None,
         snr_db: float = 0.0,
@@ -108,14 +97,12 @@ class ExperimentalPipeline(InferencePipeline):
         if apply_noise:
             if noise is None:
                 raise ValueError("apply_noise=True requires `noise=Audio(...)`")
-            if self.vad is None:
-                raise ValueError("apply_noise=True requires VAD in pipeline (self.vad is None)")
 
             mix, noise_scaled, measured_snr = mix_speech_and_noise_at_snr(
                 speech=audio_used,
                 noise=noise,
                 snr_db=snr_db,
-                vad=self.vad,
+                vad=SileroVAD(device="cuda", threshold=0.35),
                 use_oracle_vad=use_oracle_vad,
             )
             audio_used = mix
