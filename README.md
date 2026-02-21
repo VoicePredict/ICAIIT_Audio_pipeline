@@ -20,4 +20,14 @@ python -m audiopipe.cli2   --experimental   --audio data/samples/example.wav   -
 ```
 
 
+## Install models
+
+```
+pip install -U "huggingface_hub[cli]"
+```
+
+```
+huggingface-cli download Systran/faster-whisper-large-v3   --local-dir ./models/faster-whisper-large-v3   --local-dir-use-symlinks False
+huggingface-cli download facebook/wav2vec2-base-960h   --local-dir /home/fila/models/wav2vec2-base-960h   --local-dir-use-symlinks False
+```
 

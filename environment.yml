@@ -20,3 +20,5 @@ dependencies:
       - rich==13.9.4
       - jiwer==3.1.0
       - deepfilternet
+      - luigi==3.6.0
+
