@@ -1,24 +1,31 @@
+
 name: pipeline
 channels:
   - conda-forge
-  - nvidia
 dependencies:
   - python=3.11
   - pip
   - ffmpeg
   - libsndfile
-  - cudnn          
+  - git
+  - ca-certificates
+  - numpy=1.26.4
+  - scipy=1.15.1
   - pip:
-      - numpy==2.2.2
+      - requests==2.32.3
       - soundfile==0.13.1
       - soxr==0.5.0.post1
-      - requests==2.32.3
-      - scipy==1.15.1
+      # webrtcvad needs pkg_resources -> keep setuptools that includes it
+      - "setuptools<82"
       - webrtcvad-wheels==2.0.11.post1
-      - faster-whisper==1.1.0
       - ctranslate2==4.6.0
-      - rich==13.9.4
+      - faster-whisper==1.1.0
       - jiwer==3.1.0
-      - deepfilternet
+      - rich==13.9.4
       - luigi==3.6.0
-
+      # DeepFilterNet requires numpy<2.0 -> ok with 1.26.4
+      - deepfilternet==0.5.6
+      # wav2vec2 stack (если используешь)
+      - transformers==4.56.2
+      - accelerate==1.10.1
+      - "huggingface_hub>=0.34,<1.0"

@@ -9,6 +9,14 @@ from typing import Iterable, Optional, List, Tuple
 
 import luigi
 
+working_folder = '/home/fila/'
+datasets = working_folder + 'audiodatasets/'
+outputs = working_folder + 'outputs/'
+models = working_folder + 'models/'
+noise = datasets + 'C03_lf_rumble_centroid_im_moving_door_objects_birds_human_hum.wav'
+ds1 = datasets + 'gta5_test/'
+ds1 = datasets + 'gta5/'
+ds1 = datasets + 'gta_packed/'
 
 # ---------------------------
 # CONFIG (hardcoded grid)
@@ -16,7 +24,7 @@ import luigi
 
 # 3 datasets: (name, audio_dir)
 DATASETS: List[Tuple[str, str]] = [
-    ("ds1", "data/samples/gta5/"),  # <-- поменяй пути
+    ("ds1", ds1),  
     #("ds2", "data/datasets/ds2"),
     #("ds3", "data/datasets/ds3"),
 ]
@@ -30,24 +38,24 @@ VADS = ["none", "silero", "webrtc"]          # or ["none", "silero", "webrtc"]
 DENOISES = ["none", "deepfilternet"]        # or ["none", "deepfilternet"]
 STTS = ["faster-whisper", "wav2vec2"]  # or ["faster-whisper", "wav2vec2"]
 STT_MODELS = {
-    "faster-whisper": "/home/fila/models/faster-whisper-large-v3",
+    "faster-whisper": models + "faster-whisper-large-v3",
     #"wav2vec2": "facebook/wav2vec2-base-960h",
-    "wav2vec2": "/home/fila/models/wav2vec2-base-960h",
+    "wav2vec2": models + "wav2vec2-base-960h",
 }
 STT_DEVICE = "cuda"
 STT_COMPUTE_TYPE = "float16"
 
 # noise experiments (experimental mode)
 NOISE_WAVS = [
-    None,
-    "data/samples/noise.wav",  # <-- один или несколько noise wav
+   noise, 
 ]
-SNRS = [-20, -10, 0, 10, 20]
+SNRS = [0, 2, 4, 7, 10, 14, 20, 70] 
+#SNRS = [0, 70]  # testing 
 
 TARGET_SR = 16000
 
-OUT_ROOT = Path("outputs")  # root for all results
-CLI = ["python", "-m", "audiopipe.cli2"]  # <-- если у тебя модуль другой, поправь
+OUT_ROOT = Path(outputs)  # root for all results
+CLI = ["python", "-m", "audiopipe.cli2"]
 
 
 def slug(s: str) -> str:
@@ -107,7 +115,6 @@ class RunOne(luigi.Task):
         report_path = Path(self.output().path)
         report_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # run_dir можно оставить для steps/logs (подпапка рядом с report)
         run_dir = report_path.parent / (report_path.stem + "__run")
         run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -132,8 +139,8 @@ class RunOne(luigi.Task):
         cmd += ["--log-level", "INFO"]
         cmd += ["--log-file", str(run_dir / "run.log")]
 
-        cmd += ["--save-all-steps", str(run_dir / "steps")]
-        cmd += ["--save-report", str(report_path)]   # <-- ВАЖНО: один раз
+        #cmd += ["--save-all-steps", str(run_dir / "steps")]
+        cmd += ["--save-report", str(report_path)]  
 
         # experimental flags (WER only if ref present)
         if self.ref is not None:
@@ -147,7 +154,6 @@ class RunOne(luigi.Task):
         subprocess.run(cmd, check=True)
 
 def report_name(dataset: str, wav_path: Path, key: str) -> str:
-    # dataset__file__vad=...__stt=...__denoise=...__noise=...__snr=....json
     return f"{slug(dataset)}__{slug(wav_path.stem)}__{key}.json"
 
 def tag_noise(noise_wav: Optional[str]) -> str:
