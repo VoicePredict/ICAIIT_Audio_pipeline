@@ -5,7 +5,7 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 
 ---
 ## Repository structure
-
+```
 .
 ├── README.md
 ├── Processing_pipeline/                   # Run the pipeline: noise → VAD → STT → WER/RTF
@@ -37,7 +37,7 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
         ├── factor_influence_withSNR/      # factor influence including SNR
         ├── mixedlm_icc/                   # MixedLM + ICC outputs (tables/plots)
         └── paper_figures_styles/          # Final paper-ready plots
-
+```
 ---
 ## 1) Experiment description
 
