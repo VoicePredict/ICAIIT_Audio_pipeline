@@ -115,9 +115,9 @@ After collecting WER/RTF for the full grid, the project supports analyzing the c
 
 - **ICC (Intraclass Correlation Coefficient)**
   - Quantifies how much variance is explained by between-block differences vs within-block differences:
+
 $$
-ICC = \frac{\sigma^2_{\text{between}}}
-{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
+ICC = \frac{\sigma^2_{\text{between}}}{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
 $$
 
 ## Acknowledgments
