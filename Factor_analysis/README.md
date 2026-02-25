@@ -1,4 +1,4 @@
-# README — `pipeline_analysis_fixed.py`
+# Pipeline Analysis
 
 ## Purpose
 
