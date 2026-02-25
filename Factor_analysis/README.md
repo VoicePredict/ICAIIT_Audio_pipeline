@@ -54,25 +54,25 @@ These columns must exist in the `Benchmark` sheet:
 - The script reads `WER` from input.
 - For modeling, it uses:
 
-\[
-WER\_logit = \log\left(\frac{WER}{1-WER}\right)
-\]
+$$
+WER_{\text{logit}} = \log\!\left(\frac{WER}{1 - WER}\right)
+$$
 
 with a small epsilon clipping (e.g., `WER ∈ [1e-6, 1-1e-6]`) to avoid infinities.
 
 ### RTF
 RTF is computed primarily as:
 
-\[
-RTF\_{raw} = \frac{total\_time}{file\_duration}
-\]
+$$
+RTF_{\text{raw}} = \frac{\text{total\_time}}{\text{file\_duration}}
+$$
 
 - If `total_time` or `file_duration` is missing/invalid, the script may fall back to an existing `RTF` column if present.
 - For modeling, it uses:
 
-\[
-RTF\_{log} = \log(RTF\_{raw})
-\]
+$$
+RTF_{\text{log}} = \log\!\left(RTF_{\text{raw}}\right)
+$$
 
 ---
 
@@ -113,9 +113,9 @@ Where the model is numerically stable, the script fits MixedLM with a random int
 
 From the fitted variance components, it computes ICC:
 
-\[
-ICC = \frac{\sigma^2_{between}}{\sigma^2_{between} + \sigma^2_{within}}
-\]
+$$
+ICC = \frac{\sigma^2_{\text{between}}}{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
+$$
 
 If MixedLM degenerates (common when there are too few unique audio items), the script records a note and does not produce unreliable model-based predictions.
 
