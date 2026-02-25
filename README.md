@@ -1,7 +1,7 @@
 # Audio Pipeline: Noise-Robust ASR Benchmark
 
 Framework for **comparative evaluation of speech recognition pipelines under controlled noise**.  
-Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods across multiple **SNR** levels, reports **WER** and **RTF**, and then quantifies method impact using **Factorial ANOVA (with repeated-measures blocking)** and **Mixed-effects models (MixedLM) + ICC**.
+Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods across multiple SNR levels, reports WER and RTF, and then quantifies method impact using Factorial ANOVA (with repeated-measures blocking) and Mixed-effects models (MixedLM) + ICC.
 
 ---
 ## Repository structure
@@ -49,7 +49,7 @@ Evaluate how different preprocessing and recognition choices affect:
 
 ### Experimental idea
 1. Start with clean speech audio.
-2. Mix each utterance with a noise recording at a specified **SNR** (typically 0–70 dB).
+2. Mix each utterance with a noise recording at a specified SNR (typically 0–70 dB).
 3. Run all pipeline combinations (denoise/VAD/STT).
 4. Compare predicted transcripts against ground truth transcripts.
 5. Compute WER/RTF for each run and then estimate how each method contributes to performance differences.
@@ -115,9 +115,10 @@ After collecting WER/RTF for the full grid, the project supports analyzing the c
 
 - **ICC (Intraclass Correlation Coefficient)**
   - Quantifies how much variance is explained by between-block differences vs within-block differences:
-  $$
-  ICC = \frac{\sigma^2_{\text{between}}}{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
-  $$
+$$
+ICC = \frac{\sigma^2_{\text{between}}}
+{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
+$$
 
 ## Acknowledgments
 Co-funded by the **European Regional Development Fund (ERDF/EFRE)** and the **State of Saxony-Anhalt** under the programme *Sachsen-Anhalt WISSENSCHAFT Forschung und Innovation (EFRE) 2021–2027*, project **ReSeDiUm** (grant no. **ZS/2023/12/182669**).
