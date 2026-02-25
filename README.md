@@ -28,15 +28,13 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 │   │   └── test_environment.sh            # Environment sanity-check (CUDA/cuDNN/deps)
 │   └── docker/
 │       └── Dockerfile
-└── Factor_analysis/                       # Post-run factor impact analysis
-    ├── pipeline_analysis.py               # Main analysis (ANOVA / MixedLM / ICC)
-    ├── analysis_outputs.xlsx              # Aggregated outputs
-    ├── ami_article_results.xlsx
-    └── Figures/                           # Figures/tables for reporting/paper
-        ├── factor_influence/              # eta² influence + heatmaps + tables
-        ├── factor_influence_withSNR/      # factor influence including SNR
-        ├── mixedlm_icc/                   # MixedLM + ICC outputs (tables/plots)
-        └── paper_figures_styles/          # Final paper-ready plots
+└── Factor_analysis/                                     # Post-run factor impact analysis
+    ├── pipeline_analysis.py                             # Main analysis (ANOVA / MixedLM / ICC)
+    └── Figures/                                         # Figures/tables for reporting/paper
+        ├── make_paper_figures_styles_v2.py              # eta² influence + heatmaps + tables
+        ├── make_factor_influence.py                     # factor influence including SNR
+        ├── make_mixedlm_icc_summary.py                  # MixedLM + ICC outputs (tables/plots)
+        └── make_effect_delta_plots_styles_v2.py         # Final paper-ready plots 
 ```
 ---
 ## 1) Experiment description
