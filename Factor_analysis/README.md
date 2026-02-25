@@ -64,7 +64,7 @@ with a small epsilon clipping (e.g., `WER ∈ [1e-6, 1-1e-6]`) to avoid infiniti
 RTF is computed primarily as:
 
 $$
-RTF_{\text{raw}} = \frac{\text{total\_time}}{\text{file\_duration}}
+RTF_{\mathrm{raw}} = \frac{T_{\mathrm{total}}}{T_{\mathrm{file}}}
 $$
 
 - If `total_time` or `file_duration` is missing/invalid, the script may fall back to an existing `RTF` column if present.
