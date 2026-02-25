@@ -1,120 +1,123 @@
-# Audio Pipeline
+# Audio Pipeline: Noise-Robust ASR Benchmark
 
-## Setup (Conda + CUDA)
+Framework for **comparative evaluation of speech recognition pipelines under controlled noise**.  
+Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods across multiple **SNR** levels, reports **WER** and **RTF**, and then quantifies method impact using **Factorial ANOVA (with repeated-measures blocking)** and **Mixed-effects models (MixedLM) + ICC**.
 
-### 1) Create and activate the environment
-```bash
-conda env create -f environment.yml
-conda activate pipeline
+---
+## Repository structure
 
-2) Install PyTorch (CUDA 12.4 wheels)
+.
+├── README.md
+├── Processing_pipeline/                   # Run the pipeline: noise → VAD → STT → WER/RTF
+│   ├── environment.yml                    # Conda environment definition
+│   ├── pyproject.toml                     # Python package/project config
+│   ├── data/samples/                      # Minimal sample inputs
+│   ├── scripts/                           # Entry scripts for experiments + summaries
+│   │   ├── install_torch_cu124.sh         # Install PyTorch CUDA 12.4 wheels
+│   │   ├── luigi_grid_run.py              # Main grid runner (paths/models/SNR/methods)
+│   │   └── sum_report.py                  # Aggregate JSON reports → CSV
+│   ├── src/audiopipe/                     # Pipeline implementation
+│   │   ├── cli2.py                        # CLI entrypoint
+│   │   ├── pipeline/                      # Orchestration/runner/results
+│   │   ├── augment/noise.py               # Noise mixing at target SNR
+│   │   ├── denoise/                       # none, deepfilternet
+│   │   ├── vad/                           # none, silero, webrtc
+│   │   ├── stt/                           # wav2vec2, faster-whisper
+│   │   └── metrics/wer.py                 # WER computation
+│   ├── tests/
+│   │   └── test_environment.sh            # Environment sanity-check (CUDA/cuDNN/deps)
+│   └── docker/
+│       └── Dockerfile
+└── Factor_analysis/                       # Post-run factor impact analysis
+    ├── pipeline_analysis.py               # Main analysis (ANOVA / MixedLM / ICC)
+    ├── analysis_outputs.xlsx              # Aggregated outputs
+    ├── ami_article_results.xlsx
+    └── Figures/                           # Figures/tables for reporting/paper
+        ├── factor_influence/              # eta² influence + heatmaps + tables
+        ├── factor_influence_withSNR/      # factor influence including SNR
+        ├── mixedlm_icc/                   # MixedLM + ICC outputs (tables/plots)
+        └── paper_figures_styles/          # Final paper-ready plots
 
-bash scripts/install_torch_cu124.sh
+---
+## 1) Experiment description
 
-3) Install this project (editable)
+### Goal
+Evaluate how different preprocessing and recognition choices affect:
 
-From the repository root:
+- **Accuracy**: **WER** (Word Error Rate)
+- **Speed**: **RTF** (Real-Time Factor)
 
-python -m pip install -e .
+### Experimental idea
+1. Start with clean speech audio.
+2. Mix each utterance with a noise recording at a specified **SNR** (typically 0–70 dB).
+3. Run all pipeline combinations (denoise/VAD/STT).
+4. Compare predicted transcripts against ground truth transcripts.
+5. Compute WER/RTF for each run and then estimate how each method contributes to performance differences.
 
-4) Make cuDNN libraries discoverable (required for GPU STT / faster-whisper)
+---
 
-In this environment, cuDNN shared libraries are installed under Python site-packages (nvidia-cudnn-cu12).
-You must add that folder to LD_LIBRARY_PATH:
+## 2) Pipeline and methods
 
-export CUDNN_LIB="$CONDA_PREFIX/lib/python3.11/site-packages/nvidia/cudnn/lib"
-export LD_LIBRARY_PATH="$CUDNN_LIB:$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+### Pipeline
+```
+Noise Suppression  →  VAD  →  STT
+```
 
-Tip: If you don’t want to export this every time, add these two lines to your shell profile
-or create a conda activate hook.
+### Supported methods
 
-5) Verify the environment
+**Noise Suppression**
+- `none`
+- `deepfilternet`
 
-bash tests/test_environment.sh
+**VAD (Voice Activity Detection)**
+- `none`
+- `silero`
+- `webrtc`
 
+**STT (Speech-to-Text)**
+- `wav2vec2`
+- `faster-whisper`
 
-⸻
+### Grid size
+All combinations are evaluated:
+```
+2 (denoise) × 3 (vad) × 2 (stt) = 12 pipelines
+```
+Each pipeline is evaluated at each configured SNR value.
 
-Download models (local, recommended)
+---
 
-Install Hugging Face CLI:
+## 3) Metrics
 
-pip install -U "huggingface_hub[cli]"
+### WER (Word Error Rate)
+Computed by comparing the model transcript to the ground truth `.txt`.
 
-Create a models directory (example):
+### RTF (Real-Time Factor)
+Defined as:
+```
+RTF = processing_time_seconds / audio_duration_seconds
+```
+Lower RTF means faster processing.
 
-mkdir -p ./models
+---
 
-Download faster-whisper large-v3:
+## 4) Statistical attribution of method impact
 
-huggingface-cli download Systran/faster-whisper-large-v3 \
-  --local-dir ./models/faster-whisper-large-v3
+After collecting WER/RTF for the full grid, the project supports analyzing the contribution of each method (and interactions) using:
 
-Download wav2vec2-base-960h:
+- **Factorial ANOVA with repeated-measures blocking**
+  - Treat each audio file (utterance) as a repeated-measure block to control for per-utterance difficulty.
+  - Estimate main effects (e.g., VAD type) and interactions (e.g., Denoise × STT).
 
-huggingface-cli download facebook/wav2vec2-base-960h \
-  --local-dir ./models/wav2vec2-base-960h
+- **Mixed-effects model (MixedLM)**
+  - Fixed effects: method choices (denoise, VAD, STT, SNR; plus interactions if needed).
+  - Random effects: per-utterance (and optionally per-speaker) intercepts to model repeated measures.
 
-Notes:
-	•	Some huggingface-cli versions do not support --local-dir-use-symlinks. If your CLI supports it
-and you want real copies (no symlinks), you can add:
---local-dir-use-symlinks False
-	•	If you download into a system path (e.g., /home/fila/models/...), ensure you have write permissions.
+- **ICC (Intraclass Correlation Coefficient)**
+  - Quantifies how much variance is explained by between-block differences vs within-block differences:
+  $$
+  ICC = \frac{\sigma^2_{\text{between}}}{\sigma^2_{\text{between}} + \sigma^2_{\text{within}}}
+  $$
 
-⸻
-
-Running the CLI with local models
-
-Experimental (WER + optional noise)
-
-Example: compute WER and add noise at target SNR:
-
-python -m audiopipe.cli2 \
-  --audio data/samples/example.wav \
-  --ref data/samples/example.txt \
-  --experimental \
-  --noise-wav data/samples/noise.wav \
-  --snr-db -10 \
-  --use-oracle-vad true \
-  --out outputs/run_exp1 \
-  --target-sr 16000 \
-  --stt faster-whisper \
-  --stt-model ./models/faster-whisper-large-v3 \
-  --stt-device cuda \
-  --stt-compute-type float16 \
-  --vad webrtc \
-  --vad-device cpu \
-  --denoise none \
-  --save-all-steps outputs/run_exp1/steps \
-  --save-report outputs/run_exp1/report.json
-
-⸻
-
-Batch experiments (Luigi)
-
-Run the grid (edit dataset paths inside scripts/luigi_grid_run.py first):
-
-python scripts/luigi_grid_run.py
-
-Summarize JSON reports into a CSV table:
-
-python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
-
-
-⸻
-
-One-shot command sequence (fresh machine)
-
-conda env create -f environment.yml
-conda activate pipeline
-bash scripts/install_torch_cu124.sh
-python -m pip install -e .
-
-export CUDNN_LIB="$CONDA_PREFIX/lib/python3.11/site-packages/nvidia/cudnn/lib"
-export LD_LIBRARY_PATH="$CUDNN_LIB:$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
-
-bash tests/test_environment.sh
-python scripts/luigi_grid_run.py
-python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
-
-
+## Acknowledgments
+Co-funded by the **European Regional Development Fund (ERDF/EFRE)** and the **State of Saxony-Anhalt** under the programme *Sachsen-Anhalt WISSENSCHAFT Forschung und Innovation (EFRE) 2021–2027*, project **ReSeDiUm** (grant no. **ZS/2023/12/182669**).

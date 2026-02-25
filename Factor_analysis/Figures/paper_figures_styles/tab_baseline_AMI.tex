@@ -1,0 +1,18 @@
+\begin{tabular}{lllrrrrr}
+\toprule
+NS_mod & VAD_mod & STT_mod & WER_mean & WER_std & RTF_mean & RTF_std & n \\
+\midrule
+none & silero & fasterwhisper & 0.3665 & 0.0899 & 0.0418 & 0.0100 & 3 \\
+deepfilternet & silero & fasterwhisper & 0.3692 & 0.0795 & 0.1054 & 0.0106 & 3 \\
+deepfilternet & none & fasterwhisper & 0.3720 & 0.0894 & 0.1014 & 0.0060 & 3 \\
+none & none & fasterwhisper & 0.3823 & 0.0906 & 0.0271 & 0.0024 & 3 \\
+none & none & wave2vec & 0.3978 & 0.0872 & 0.0071 & 0.0001 & 3 \\
+deepfilternet & none & wave2vec & 0.4086 & 0.0957 & 0.0826 & 0.0022 & 3 \\
+none & silero & wave2vec & 0.4092 & 0.0902 & 0.0182 & 0.0007 & 3 \\
+none & webrtc & fasterwhisper & 0.4136 & 0.0921 & 0.0267 & 0.0013 & 3 \\
+deepfilternet & webrtc & fasterwhisper & 0.4149 & 0.0832 & 0.0815 & 0.0175 & 3 \\
+deepfilternet & silero & wave2vec & 0.4179 & 0.0942 & 0.0940 & 0.0054 & 3 \\
+none & webrtc & wave2vec & 0.4643 & 0.0953 & 0.0050 & 0.0004 & 3 \\
+deepfilternet & webrtc & wave2vec & 0.4658 & 0.0969 & 0.0806 & 0.0052 & 3 \\
+\bottomrule
+\end{tabular}
