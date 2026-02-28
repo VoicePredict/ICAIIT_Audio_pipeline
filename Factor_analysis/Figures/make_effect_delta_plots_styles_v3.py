@@ -19,6 +19,12 @@ CI_STYLES = [
     "band",       # line + CI band
 ]
 
+# Typography: enlarge all labels/legends/ticks for readability.
+# Keep the top-most plot title size unchanged.
+FONT_TICK = 12
+FONT_AXIS_LABEL = 14
+FONT_LEGEND = 11
+
 # SNR axis direction: True => left-to-right increasing SNR (e.g., 0 ... 70)
 SNR_ASCENDING = True
 
@@ -98,7 +104,8 @@ def set_snr_ticks(ax, snr_order):
     ax.set_xticks(x)
     rot = 0 if len(snr_order) <= 10 else 45
     ha = "center" if rot == 0 else "right"
-    ax.set_xticklabels([snr_tick_text(v) for v in snr_order], rotation=rot, ha=ha)
+    ax.set_xticklabels([snr_tick_text(v) for v in snr_order], rotation=rot, ha=ha, fontsize=FONT_TICK)
+    ax.tick_params(axis="both", labelsize=FONT_TICK)
     return rot
 
 
@@ -309,28 +316,26 @@ def plot_effect_vs_snr(
     if yscale is not None:
         ax.set_yscale(yscale)
 
-    ax.set_xlabel("SNR (dB)")
-    ax.set_ylabel(ylab)
+    ax.set_xlabel("SNR (dB)", fontsize=FONT_AXIS_LABEL)
+    ax.set_ylabel(ylab, fontsize=FONT_AXIS_LABEL)
 
-    # Use a suptitle (figure-level title) to prevent overlap with legend.
-    fig.suptitle(title + f"  ({ci_style})", y=0.98)
+    # Title/legend close to the plot to avoid overly tall figures.
+    ax.set_title(title + f"  ({ci_style})", pad=10)
     ax.grid(True, linewidth=0.5, alpha=0.35)
 
-    # Legend: put it into the bottom margin so it never overlaps with the title.
     handles, labels = ax.get_legend_handles_labels()
     if handles:
-        ncol = 2 if len(labels) >= 2 else 1
-        fig.legend(
+        ncol = 2 if len(labels) > 2 else 1
+        ax.legend(
             handles,
             labels,
-            loc="lower center",
+            loc="best",
             ncol=ncol,
-            fontsize=9,
+            fontsize=FONT_LEGEND,
             frameon=True,
         )
 
-    # Leave space on top for the suptitle and on bottom for the legend.
-    fig.tight_layout(rect=[0.0, 0.18, 1.0, 0.92])
+    fig.tight_layout()
 
     Path(out_png).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_png, dpi=200, bbox_inches="tight")
@@ -375,21 +380,20 @@ def plot_baseline_curve(summ, snr_order, dataset, metric, ci_style, out_dir):
     )
 
     if metric == "WER":
-        ax.set_ylabel("WER (mean, 95% CI)")
+        ax.set_ylabel("WER (mean, 95% CI)", fontsize=FONT_AXIS_LABEL)
         ax.set_ylim(0.0, 1.02)
         title = f"Baseline pipeline — WER vs SNR — {dataset}"
     else:
-        ax.set_ylabel("RTF (mean, 95% CI)")
+        ax.set_ylabel("RTF (mean, 95% CI)", fontsize=FONT_AXIS_LABEL)
         ax.set_yscale("log")
         title = f"Baseline pipeline — RTF vs SNR — {dataset}"
 
-    ax.set_xlabel("SNR (dB)")
-    fig.suptitle(title + f"  ({ci_style})", y=0.98)
+    ax.set_xlabel("SNR (dB)", fontsize=FONT_AXIS_LABEL)
+    ax.set_title(title + f"  ({ci_style})", pad=10)
     ax.grid(True, linewidth=0.5, alpha=0.35)
 
-    # No legend (baseline is described in the title); reserve space for rotated ticks.
-    fig.subplots_adjust(bottom=0.18 if rot == 0 else 0.24)
-    fig.tight_layout(rect=[0.0, 0.10, 1.0, 0.93])
+    # No legend (baseline is described in the title).
+    fig.tight_layout()
 
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     fig.savefig(os.path.join(out_dir, f"fig_baseline_{metric}_{dataset}_{ci_style}.png"), dpi=200, bbox_inches="tight")
