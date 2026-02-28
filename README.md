@@ -27,6 +27,7 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 │   ├── tests/
 │   │   └── test_environment.sh            # Environment sanity-check (CUDA/cuDNN/deps)
 │   └── docker/
+│   └── Manifest-Used_Audio.csv            # List of audio files used for the article
 │       └── Dockerfile
 └── Factor_analysis/                                     # Post-run factor impact analysis
     ├── pipeline_analysis.py                             # Main analysis (ANOVA / MixedLM / ICC)
