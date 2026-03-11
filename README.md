@@ -34,29 +34,26 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 
 # Setup and running the pipeline
 
-## 2) Setup (Conda + CUDA)
+## 1) Setup (Conda + CUDA)
 
-### 2.1 Create and activate environment
+### 1.1 Create and activate environment
 ```bash
 conda env create -f environment.yml
 conda activate pipeline
 ```
 
-### 2.2 Install PyTorch (CUDA 12.4 wheels)
+### 1.2 Install PyTorch (CUDA 12.4 wheels)
 ```bash
 bash scripts/install_torch_cu124.sh
 ```
 
-### 2.3 Install this project (editable)
+### 1.3 Install this project (editable)
 From the repository root:
 ```bash
 python -m pip install -e .
 ```
 
----
-
-## 3) cuDNN runtime notes (GPU)
-
+### 1.4 cuDNN runtime notes (GPU)
 If you run GPU STT (e.g. faster-whisper on CUDA), cuDNN shared libraries must be discoverable.
 
 > IMPORTANT: Use **one** cuDNN source to avoid symbol/version conflicts.  
@@ -80,7 +77,7 @@ export LD_LIBRARY_PATH="$CUDNN_LIB:$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
 ---
 
-## 4) Download models (local)
+## 2) Download models (local)
 
 Install Hugging Face CLI:
 ```bash
@@ -104,7 +101,7 @@ huggingface-cli download facebook/wav2vec2-base-960h   --local-dir ./models/wav2
 
 ---
 
-## 5) Verify environment
+## 3) Verify environment
 
 Run:
 ```bash
@@ -122,9 +119,9 @@ This script checks:
 
 ---
 
-## 6) Run experiments
+## 4) Run experiments
 
-### 6.1 Batch experiments (Luigi grid)
+### 4.1 Batch experiments (Luigi grid)
 Edit `scripts/luigi_grid_run.py` (paths/datasets/models/noise/SNR/methods), then:
 ```bash
 python scripts/luigi_grid_run.py
@@ -135,14 +132,14 @@ Outputs are written under:
 outputs/<dataset_name>/
 ```
 
-### 6.2 Summarize JSON reports → CSV
+### 4.2 Summarize JSON reports → CSV
 ```bash
 python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
 ```
 
 ---
 
-## 7) One-shot (fresh machine)
+## 5) One-shot (fresh machine)
 
 ```bash
 conda env create -f environment.yml 
@@ -166,7 +163,3 @@ python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
 - Batch grid: `python scripts/luigi_grid_run.py`
 - Summaries: `python scripts/sum_report.py`
 - Single-run CLI: `python -m audiopipe.cli2`
-
-
-## Acknowledgments
-Co-funded by the **European Regional Development Fund (ERDF/EFRE)** and the **State of Saxony-Anhalt** under the programme *Sachsen-Anhalt WISSENSCHAFT Forschung und Innovation (EFRE) 2021–2027*, project **ReSeDiUm** (grant no. **ZS/2023/12/182669**).
