@@ -11,10 +11,12 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 ├── environment.yml                    # Conda environment definition
 ├── pyproject.toml                     # Python package/project config
 ├── data/samples/                      # Minimal sample inputs
+│   └── Manifest-Used_Audio.csv        # List of audio files used for the article
 ├── scripts/                           # Entry scripts for experiments + summaries
 │   ├── install_torch_cu124.sh         # Install PyTorch CUDA 12.4 wheels
 │   ├── luigi_grid_run.py              # Main grid runner (paths/models/SNR/methods)
-│   └── sum_report.py                  # Aggregate JSON reports → CSV
+│   ├── sum_report.py                  # Aggregate JSON reports → CSV
+│   └── factor_analysis/               # Post-run factor impact analysis
 ├── src/audiopipe/                     # Pipeline implementation
 │   ├── cli2.py                        # CLI entrypoint
 │   ├── pipeline/                      # Orchestration/runner/results
@@ -26,9 +28,7 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 ├── tests/
 │   └── test_environment.sh            # Environment sanity-check (CUDA/cuDNN/deps)
 ├── docker/
-├── Manifest-Used_Audio.csv            # List of audio files used for the article
-└── Factor_analysis/                   # Post-run factor impact analysis
-    ├── pipeline_analysis.py           # Main analysis (ANOVA / MixedLM / ICC)
+
 ```
 ---
 
