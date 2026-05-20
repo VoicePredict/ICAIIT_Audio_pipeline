@@ -14,6 +14,8 @@ Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods 
 │   └── Manifest-Used_Audio.csv        # List of audio files used for the article
 ├── scripts/                           # Entry scripts for experiments + summaries
 │   ├── install_torch_cu124.sh         # Install PyTorch CUDA 12.4 wheels
+│   ├── check_models.py                # Verify local models against reference manifest
+│   ├── check_models_manifest.json     # Reference file sizes + SHA-256 hashes
 │   ├── luigi_grid_run.py              # Main grid runner (paths/models/SNR/methods)
 │   ├── sum_report.py                  # Aggregate JSON reports → CSV
 │   └── factor_analysis/               # Post-run factor impact analysis
@@ -98,6 +100,29 @@ Download **wav2vec2-base-960h**:
 ```bash
 huggingface-cli download facebook/wav2vec2-base-960h   --local-dir ./models/wav2vec2-base-960h
 ```
+
+### 2.1 Verify models against the reference snapshot
+
+The repository includes a short validator that checks a local `models/` directory against the reference manifest stored in `scripts/check_models_manifest.json`.
+
+Run:
+```bash
+python scripts/check_models.py /path/to/models
+```
+
+Behavior:
+- compares the full relative file list
+- compares file sizes
+- compares `sha256` for every file
+- ignores Hugging Face `.cache/` files
+- returns exit code `0` on success and non-zero on mismatch
+
+Example success output:
+```text
+OK: 43 files match in /path/to/models
+```
+
+If something differs, the script prints `missing`, `extra`, and `mismatch` sections so you can see exactly which files changed.
 
 ---
 
