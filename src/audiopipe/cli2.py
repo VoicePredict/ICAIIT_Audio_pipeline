@@ -58,7 +58,6 @@ def write_report_json(report_path: str, args: Any, res: Any) -> None:
 
     rp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-
 def base_stem(path: str) -> str:
     return Path(path).stem
 
@@ -81,17 +80,35 @@ def str2bool(s: str) -> bool:
     return t not in ("false", "0", "no", "off", "none", "")
 
 
-def make_vad(name: Optional[str], *, device: str = "cpu", threshold: float = 0.35):
+def make_vad(
+    name: Optional[str],
+    *,
+    device: str = "cpu",
+    threshold: float = 0.35,
+    webrtc_aggressiveness: int = 2,
+    webrtc_speech_ratio: float = 0.8,
+    webrtc_hangover_ms: int = 200,
+    webrtc_pad_ms: int = 200,
+    silero_min_speech_ms: int = 250,
+    silero_min_silence_ms: int = 100,
+):
     name = norm_none(name)
     if name is None:
         return None
     name = name.lower()
     if name == "silero":
         from audiopipe.vad.silero import SileroVAD
-        return SileroVAD(device=device, threshold=threshold)
+
+        return SileroVAD(
+            device=device,
+            threshold=threshold,
+            min_speech_duration_ms=silero_min_speech_ms,
+            min_silence_duration_ms=silero_min_silence_ms
+        )
     if name == "webrtc":
-        from audiopipe.vad.webrtc import WebRtcVAD  # if implemented
-        return WebRtcVAD()
+        from audiopipe.vad.webrtc import WebRtcVAD
+
+        return WebRtcVAD(aggressiveness=webrtc_aggressiveness, speech_ratio=webrtc_speech_ratio, hangover_ms=webrtc_hangover_ms, pad_ms=webrtc_pad_ms)
     raise ValueError(f"Unknown VAD: {name}")
 
 
@@ -117,9 +134,6 @@ def make_stt(name: str, *, model: Optional[str], device: str, compute_type: str,
             vad_filter=vad_filter,
             word_timestamps=word_ts,
         )
-    if name == "vosk":
-        from audiopipe.stt.vosk import VoskSTT  # if implemented
-        return VoskSTT(model_path=model)
     if name in ("wav2vec2", "w2v2"):
         from audiopipe.stt.wav2vec2 import Wav2Vec2STT
         return Wav2Vec2STT(
@@ -143,7 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--language", default=None, help="e.g. en/de (default: auto)")
     p.add_argument("--task", default="transcribe", choices=["transcribe", "translate"])
     # STT (required)
-    p.add_argument("--stt", required=True, help="faster-whisper | wav2vec2| ...")
+    p.add_argument("--stt", required=True, help="faster-whisper | wav2vec2")
     p.add_argument("--stt-model", default=None, help="Model id or local path")
     p.add_argument("--stt-device", default="cpu", choices=["cpu", "cuda"])
     p.add_argument("--stt-compute-type", default="float32")
@@ -154,6 +168,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--vad-device", default="cpu", choices=["cpu", "cuda"])
     p.add_argument("--vad-threshold", type=float, default=0.35)
     p.add_argument("--vad-gap-s", type=float, default=0.3)
+    # WebRTC VAD specific
+    p.add_argument("--webrtc-aggressiveness", type=int, default=2, help="WebRTC VAD aggressiveness (0-3)")
+    p.add_argument("--webrtc-speech-ratio", type=float, default=0.8, help="WebRTC VAD speech ratio (0-1)")
+    p.add_argument("--webrtc-hangover-ms", type=int, default=200, help="WebRTC VAD hangover in ms")
+    p.add_argument("--webrtc-pad-ms", type=int, default=200, help="WebRTC VAD padding in ms")
+    # Silero VAD specific
+    p.add_argument("--silero-min-speech-ms", type=int, default=250, help="Silero VAD min speech duration in ms")
+    p.add_argument("--silero-min-silence-ms", type=int, default=100, help="Silero VAD min silence duration in ms")
     # Denoise
     p.add_argument("--denoise", default="none", help="none | deepfilternet")
     # Eperimental 
@@ -183,7 +205,17 @@ def main(argv=None) -> int:
     # load + resample speech
     speech = Audio.from_wav_path(args.audio).resample(args.target_sr)
     # build components
-    vad = make_vad(args.vad, device=args.vad_device, threshold=args.vad_threshold)
+    vad = make_vad(
+        args.vad,
+        device=args.vad_device,
+        threshold=args.vad_threshold,
+        webrtc_aggressiveness=args.webrtc_aggressiveness,
+        webrtc_speech_ratio=args.webrtc_speech_ratio,
+        webrtc_hangover_ms=args.webrtc_hangover_ms,
+        webrtc_pad_ms=args.webrtc_pad_ms,
+        silero_min_speech_ms=args.silero_min_speech_ms,
+        silero_min_silence_ms=args.silero_min_silence_ms,
+    )
     denoiser = make_denoiser(args.denoise)
 
     stt_word_ts = str2bool(args.stt_word_ts)
@@ -236,6 +268,7 @@ def main(argv=None) -> int:
             snr_db=float(args.snr_db) if args.snr_db is not None else 0.0,
             use_oracle_vad=str2bool(args.use_oracle_vad),
         )
+
         if save_dir is not None:
             speech.save_wav(str(save_dir / f"{step_name(stem, 'in')}.wav"))
             res.audio_ready.save_wav(str(save_dir / f"{step_name(stem, 'ready', f'{res.audio_ready.sr}hz')}.wav"))
@@ -245,13 +278,14 @@ def main(argv=None) -> int:
             if getattr(res, "noise_scaled", None) is not None:
                 res.noise_scaled.save_wav(str(save_dir / f"{step_name(stem, 'noise_scaled')}.wav"))
                 res.audio_in.save_wav(str(save_dir / f"{step_name(stem, 'mix_in')}.wav"))
+            if getattr(res, "audio_speech", None) is not None:
+                res.audio_speech.save_wav(str(save_dir / f"{step_name(stem, 'speech')}.wav"))
 
         if args.save_report is not None:
             rp = Path(args.save_report)
             rp.parent.mkdir(parents=True, exist_ok=True)
             report = {"argv": vars(args), "debug": getattr(res, "debug", {}), "transcript": (res.transcript.text or "")}
             write_report_json(args.save_report, args, res)
-
         print(res.transcript.text or "")
         if res.evaluation is not None:
             print(f"\nWER: {res.evaluation.wer}")
@@ -261,7 +295,6 @@ def main(argv=None) -> int:
     else:
         pipe = InferencePipeline(stt=stt, vad=vad, denoiser=denoiser, config=cfg)
         res = pipe.run(speech, language=args.language, task=args.task)
-
         (out_dir / "transcript.txt").write_text((res.transcript.text or "") + "\n", encoding="utf-8")
         print(res.transcript.text or "")
 

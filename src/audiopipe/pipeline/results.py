@@ -30,6 +30,7 @@ class WerResult:
 class BasePipelineResult:
     audio_in: Audio
     audio_ready: Audio
+    audio_speech: Optional[Audio]
     audio_denoised: Optional[Audio]
     vad_segments: List[Segment]
     transcript: Transcript

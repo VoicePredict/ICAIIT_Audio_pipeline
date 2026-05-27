@@ -17,22 +17,77 @@ Notes:
     Multiplying by 100 gives a percent-like scale for magnitude comparison.
 """
 
+import argparse
 import os
 import re
 import math
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
+
+_CACHE_ROOT = Path(tempfile.gettempdir()) / "audio_pipeline_matplotlib_cache"
+_CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", str(_CACHE_ROOT))
+os.environ.setdefault("XDG_CACHE_HOME", str(_CACHE_ROOT / "xdg"))
+
 import matplotlib.pyplot as plt
 
 
-XLSX = "analysis_outputs.xlsx"
-OUTDIR = Path("factor_influence")
+XLSX = os.environ.get("ANALYSIS_OUTPUTS_XLSX", "analysis_outputs.xlsx")
+OUTDIR = Path(os.environ.get("FACTOR_INFLUENCE_WITH_SNR_OUTDIR", "factor_influence_withSNR"))
+
+BASE_FONT = 11
+TITLE_FONT = 10
+SAVE_DPI = 220
+
+plt.rcParams.update(
+    {
+        "font.size": BASE_FONT,
+        "axes.titlesize": TITLE_FONT,
+        "axes.labelsize": BASE_FONT,
+        "xtick.labelsize": BASE_FONT,
+        "ytick.labelsize": BASE_FONT,
+        "legend.fontsize": BASE_FONT,
+        "legend.title_fontsize": BASE_FONT,
+    }
+)
 
 # Desired (human) ordering for the main effects
-MAIN_EFFECT_ORDER = ["SNR", "NS", "VAD", "STT", "Dataset"]
+MAIN_EFFECT_ORDER = ["SNR", "NS", "VAD", "ASR", "Dataset"]
+
+DATASET_LABELS = {
+    "ami": "AMI",
+    "asr-gcsc": "GCSC",
+    "gcsc": "GCSC",
+    "gta": "GTA-V",
+    "gta-v": "GTA-V",
+}
+
+DATASET_ORDER = {
+    "AMI": 0,
+    "GCSC": 1,
+    "GTA-V": 2,
+}
+
+
+def _display_dataset(value: str) -> str:
+    text = str(value).strip()
+    return DATASET_LABELS.get(text.lower(), text.upper())
+
+
+def _dataset_sort_key(value: str) -> tuple[int, str]:
+    label = _display_dataset(value)
+    return (DATASET_ORDER.get(label, 99), label)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Generate SNR-inclusive factor influence figures.")
+    parser.add_argument("--analysis-xlsx", default=XLSX, help="Path to analysis_outputs.xlsx.")
+    parser.add_argument("--out-dir", default=str(OUTDIR), help="Output directory.")
+    return parser.parse_args()
 
 
 def _sheet_map(xlsx_path: str) -> List[Tuple[str, str, str]]:
@@ -55,7 +110,7 @@ def _pretty_term(term: str) -> str:
     t = t.replace(":", "×")
     t = t.replace("NS_mod", "NS")
     t = t.replace("VAD_mod", "VAD")
-    t = t.replace("STT_mod", "STT")
+    t = t.replace("STT_mod", "ASR")
     t = t.replace("dataset", "Dataset")
     t = t.replace("SNR", "SNR")
     t = t.replace("data", "AudioFile")
@@ -154,7 +209,7 @@ def _heatmap_main(main: pd.DataFrame, dv: str, outdir: Path):
 
     # Build matrix: rows=effects, cols=datasets
     effects = [e for e in MAIN_EFFECT_ORDER if e in sub["term"].unique().tolist()]
-    datasets = sorted(sub["dataset"].unique().tolist())
+    datasets = sorted(sub["dataset"].unique().tolist(), key=_dataset_sort_key)
 
     mat = np.full((len(effects), len(datasets)), np.nan, dtype=float)
     for i, eff in enumerate(effects):
@@ -167,24 +222,24 @@ def _heatmap_main(main: pd.DataFrame, dv: str, outdir: Path):
     im = ax.imshow(mat, aspect="auto")  # default colormap is fine
 
     ax.set_xticks(range(len(datasets)))
-    ax.set_xticklabels(datasets, rotation=0)
+    ax.set_xticklabels([_display_dataset(d) for d in datasets], rotation=0)
     ax.set_yticks(range(len(effects)))
     ax.set_yticklabels(effects)
 
-    ax.set_title(f"Effect size (partial η², %) — {dv}")
+    ax.set_title(f"Effect size (partial η², %) — {dv}", fontsize=TITLE_FONT)
 
     # Annotate values
     for i in range(len(effects)):
         for j in range(len(datasets)):
             if np.isfinite(mat[i, j]):
-                ax.text(j, i, f"{mat[i, j]:.1f}", ha="center", va="center", fontsize=9)
+                ax.text(j, i, f"{mat[i, j]:.1f}", ha="center", va="center", fontsize=BASE_FONT)
 
     cbar = fig.colorbar(im, ax=ax)
     cbar.set_label("partial η² (%)")
 
     fig.tight_layout()
     outdir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(outdir / f"fig_eta2_main_heatmap_{dv}.png", dpi=200)
+    fig.savefig(outdir / f"fig_eta2_main_heatmap_{dv}.png", dpi=SAVE_DPI)
     fig.savefig(outdir / f"fig_eta2_main_heatmap_{dv}.pdf")
     plt.close(fig)
 
@@ -194,7 +249,7 @@ def _bars_main_per_dataset(main: pd.DataFrame, dv: str, outdir: Path):
     if sub.empty:
         return
 
-    datasets = sorted(sub["dataset"].unique().tolist())
+    datasets = sorted(sub["dataset"].unique().tolist(), key=_dataset_sort_key)
     effects = [e for e in MAIN_EFFECT_ORDER if e in sub["term"].unique().tolist()]
 
     for ds in datasets:
@@ -206,12 +261,12 @@ def _bars_main_per_dataset(main: pd.DataFrame, dv: str, outdir: Path):
         fig, ax = plt.subplots(figsize=(6.5, 3.0))
         ax.barh(d["term"].astype(str), d["eta2p_pct"])
         ax.set_xlabel("partial η² (%)")
-        ax.set_title(f"Main-effect influence on {dv} (partial η²) — {ds}")
+        ax.set_title(f"Main-effect influence on {dv} (partial eta-squared) - {_display_dataset(ds)}", fontsize=TITLE_FONT)
         ax.grid(axis="x", alpha=0.25)
         fig.tight_layout()
 
         outdir.mkdir(parents=True, exist_ok=True)
-        fig.savefig(outdir / f"fig_eta2_main_bars_{dv}_{ds}.png", dpi=200)
+        fig.savefig(outdir / f"fig_eta2_main_bars_{dv}_{ds}.png", dpi=SAVE_DPI)
         fig.savefig(outdir / f"fig_eta2_main_bars_{dv}_{ds}.pdf")
         plt.close(fig)
 
@@ -221,7 +276,7 @@ def _bars_top_interactions(top_int: pd.DataFrame, dv: str, outdir: Path):
     if sub.empty:
         return
 
-    datasets = sorted(sub["dataset"].unique().tolist())
+    datasets = sorted(sub["dataset"].unique().tolist(), key=_dataset_sort_key)
     for ds in datasets:
         d = sub[sub["dataset"] == ds].copy()
         d = d.sort_values("eta2p_pct", ascending=True)
@@ -229,19 +284,21 @@ def _bars_top_interactions(top_int: pd.DataFrame, dv: str, outdir: Path):
         fig, ax = plt.subplots(figsize=(8.0, 3.8))
         ax.barh(d["term"].astype(str), d["eta2p_pct"])
         ax.set_xlabel("partial η² (%)")
-        ax.set_title(f"Top interactions by effect size (partial η²) — {dv} — {ds}")
+        ax.set_title(f"Top interactions by effect size (partial eta-squared) - {dv} - {_display_dataset(ds)}", fontsize=TITLE_FONT)
         ax.grid(axis="x", alpha=0.25)
-        ax.tick_params(axis="y", labelsize=8)
+        ax.tick_params(axis="y", labelsize=BASE_FONT)
         fig.tight_layout()
 
         outdir.mkdir(parents=True, exist_ok=True)
-        fig.savefig(outdir / f"fig_eta2_top_interactions_{dv}_{ds}.png", dpi=200)
+        fig.savefig(outdir / f"fig_eta2_top_interactions_{dv}_{ds}.png", dpi=SAVE_DPI)
         fig.savefig(outdir / f"fig_eta2_top_interactions_{dv}_{ds}.pdf")
         plt.close(fig)
 
 
 def main():
-    xlsx_path = XLSX
+    args = parse_args()
+    xlsx_path = args.analysis_xlsx
+    outdir = Path(args.out_dir)
     if not os.path.exists(xlsx_path):
         raise SystemExit(
             f"Cannot find {xlsx_path!r}. Put it next to this script or change XLSX at the top."
@@ -259,25 +316,25 @@ def main():
     main_eff = _extract_main_effects(anova_all)
     top_int = _extract_top_interactions(anova_all, top_k=10)
 
-    OUTDIR.mkdir(parents=True, exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
 
     # Save tables
     _save_table_csv_tex(
         main_eff,
-        OUTDIR / "tab_eta2_main.csv",
-        OUTDIR / "tab_eta2_main.tex",
+        outdir / "tab_eta2_main.csv",
+        outdir / "tab_eta2_main.tex",
         caption="Main-effect influence measured as partial eta squared (η²p), reported in percent.",
         label="tab:eta2_main",
     )
-    top_int.to_csv(OUTDIR / "tab_eta2_top_interactions.csv", index=False)
+    top_int.to_csv(outdir / "tab_eta2_top_interactions.csv", index=False)
 
     # Figures
     for dv in sorted(main_eff["dv"].unique().tolist()):
-        _heatmap_main(main_eff, dv=dv, outdir=OUTDIR)
-        _bars_main_per_dataset(main_eff, dv=dv, outdir=OUTDIR)
-        _bars_top_interactions(top_int, dv=dv, outdir=OUTDIR)
+        _heatmap_main(main_eff, dv=dv, outdir=outdir)
+        _bars_main_per_dataset(main_eff, dv=dv, outdir=outdir)
+        _bars_top_interactions(top_int, dv=dv, outdir=outdir)
 
-    print(f"Done. Outputs are in: {OUTDIR.resolve()}")
+    print(f"Done. Outputs are in: {outdir.resolve()}")
 
 
 if __name__ == "__main__":

@@ -1,190 +1,283 @@
-# Audio Pipeline: Noise-Robust ASR Benchmark
+# ICAIIT Audio Pipeline
 
-Framework for **comparative evaluation of speech recognition pipelines under controlled noise**.  
-Runs a full combinatorial grid of **Noise Suppression → VAD → STT** methods across multiple SNR levels, reports WER and RTF, and then quantifies method impact using Factorial ANOVA (with repeated-measures blocking) and Mixed-effects models (MixedLM) + ICC.
+This repository contains an experiment pipeline for comparing speech
+recognition robustness under noise. It evaluates combinations of:
 
----
-## Repository structure
+- noise suppression: `none`, `deepfilternet`;
+- VAD: `none`, `silero`, `webrtc`;
+- STT: `faster-whisper`, `wav2vec2`;
+- SNR levels for controlled noise mixing.
+
+The main entry point is the Luigi grid runner:
+
+```bash
+python scripts/luigi_grid_run.py
 ```
+
+Datasets, model weights, and generated outputs are not stored in git. Small
+sample files are included under `data/samples/` only to show the expected
+WAV/TXT/noise format.
+
+## Repository Layout
+
+```text
 .
 ├── README.md
-├── environment.yml                    # Conda environment definition
-├── pyproject.toml                     # Python package/project config
-├── data/samples/                      # Minimal sample inputs
-│   └── Manifest-Used_Audio.csv        # List of audio files used for the article
-├── scripts/                           # Entry scripts for experiments + summaries
-│   ├── install_torch_cu124.sh         # Install PyTorch CUDA 12.4 wheels
-│   ├── check_models.py                # Verify local models against reference manifest
-│   ├── check_models_manifest.json     # Reference file sizes + SHA-256 hashes
-│   ├── luigi_grid_run.py              # Main grid runner (paths/models/SNR/methods)
-│   ├── sum_report.py                  # Aggregate JSON reports → CSV
-│   └── factor_analysis/               # Post-run factor impact analysis
-├── src/audiopipe/                     # Pipeline implementation
-│   ├── cli2.py                        # CLI entrypoint
-│   ├── pipeline/                      # Orchestration/runner/results
-│   ├── augment/noise.py               # Noise mixing at target SNR
-│   ├── denoise/                       # none, deepfilternet
-│   ├── vad/                           # none, silero, webrtc
-│   ├── stt/                           # wav2vec2, faster-whisper
-│   └── metrics/wer.py                 # WER computation
-├── tests/
-│   └── test_environment.sh            # Environment sanity-check (CUDA/cuDNN/deps)
-├── docker/
-
+├── environment.yml
+├── pyproject.toml
+├── data/
+│   ├── Manifest-Used_Audio.csv # experiment manifest from the study
+│   ├── datasets/               # local datasets, ignored by git
+│   ├── noises/                 # local noise WAV files, ignored by git
+│   └── samples/                # small sample WAV/TXT/noise files
+├── models/                     # downloaded ASR models, ignored by git
+├── outputs/                    # generated reports, logs, audio, CSVs, figures
+├── scripts/
+│   ├── luigi_grid_run.py       # main experiment runner
+│   ├── luigi_grid_run_docker.py
+│   ├── pack_hours.py           # pack short wav/txt pairs into longer chunks
+│   ├── check_models.py         # verify downloaded model files
+│   ├── check_models_manifest.json
+│   ├── sum_report.py           # JSON reports -> CSV summaries
+│   ├── analysis_figures/       # WER/SNR figures
+│   └── factor_analysis/        # factor analysis and its figures
+├── src/audiopipe/              # pipeline implementation
+└── tests/
 ```
----
 
-# Setup and running the pipeline
+## Local Data Layout
 
-## 1) Setup (Conda + CUDA)
+Put datasets on your machine under `data/datasets/`. The repository keeps only
+empty placeholder folders; real audio is ignored by `.gitignore`.
 
-### 1.1 Create and activate environment
+Default layout expected by `scripts/luigi_grid_run.py`:
+
+```text
+data/datasets/
+├── ami/
+├── gta/
+└── gcsc/
+```
+
+The runner searches each dataset folder recursively for `*.wav` files.
+
+For WER calculation, place a plain-text reference next to each WAV file with the
+same stem:
+
+```text
+data/datasets/gcsc/
+├── sample_001.wav
+├── sample_001.txt
+├── sample_002.wav
+└── sample_002.txt
+```
+
+The default ICAIIT runner uses the included sample noise file:
+
+```text
+data/samples/noise.wav
+```
+
+To use another noise file, edit `NOISE_WAV` in the CONFIG block at the top of
+`scripts/luigi_grid_run.py`. Local noise files can be placed under
+`data/noises/`, which is ignored by git.
+
+Small example files are included separately:
+
+```text
+data/samples/
+├── example.wav
+├── example.txt
+└── noise.wav
+```
+
+They are not a replacement for the experiment datasets.
+
+## Setup
+
+Create the environment:
+
 ```bash
 conda env create -f environment.yml
 conda activate pipeline
-```
-
-### 1.2 Install PyTorch (CUDA 12.4 wheels)
-```bash
 bash scripts/install_torch_cu124.sh
-```
-
-### 1.3 Install this project (editable)
-From the repository root:
-```bash
 python -m pip install -e .
 ```
 
-### 1.4 cuDNN runtime notes (GPU)
-If you run GPU STT (e.g. faster-whisper on CUDA), cuDNN shared libraries must be discoverable.
-
-> IMPORTANT: Use **one** cuDNN source to avoid symbol/version conflicts.  
-> If you have both `conda-forge cudnn` and `pip nvidia-cudnn-cu12` installed, remove one.
-
-### Option A (recommended): conda-forge cuDNN only
-If you use conda-forge cuDNN, ensure:
-- `pip nvidia-cudnn-cu12` is uninstalled
-- `LD_LIBRARY_PATH` contains `$CONDA_PREFIX/lib`
+For GPU faster-whisper, make sure cuDNN is visible:
 
 ```bash
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 ```
 
-### Option B: pip nvidia-cudnn-cu12 only
-If you use pip cuDNN, set:
+Verify the environment:
+
 ```bash
-export CUDNN_LIB="$CONDA_PREFIX/lib/python3.11/site-packages/nvidia/cudnn/lib"
-export LD_LIBRARY_PATH="$CUDNN_LIB:$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+bash tests/test_environment.sh
 ```
 
----
+## Download Models
 
-## 2) Download models (local)
-
-Install Hugging Face CLI:
 ```bash
-pip install -U "huggingface_hub[cli]"
+python -m pip install -U "huggingface_hub[cli]"
+mkdir -p models
+
+huggingface-cli download Systran/faster-whisper-large-v3 \
+  --local-dir models/faster-whisper-large-v3
+
+huggingface-cli download facebook/wav2vec2-base-960h \
+  --local-dir models/wav2vec2-base-960h
+
+huggingface-cli download jonatasgrosman/wav2vec2-large-xlsr-53-german \
+  --local-dir models/wav2vec2-large-xlsr-53-german
 ```
 
-Create local models directory:
+Silero VAD may download its model through `torch.hub` on first use.
+
+To verify that the local model directory matches the recorded file manifest:
+
 ```bash
-mkdir -p ./models
+python scripts/check_models.py models
 ```
 
-Download **faster-whisper large-v3**:
-```bash
-huggingface-cli download Systran/faster-whisper-large-v3   --local-dir ./models/faster-whisper-large-v3
-```
+## Configure the Experiment
 
-Download **wav2vec2-base-960h**:
-```bash
-huggingface-cli download facebook/wav2vec2-base-960h   --local-dir ./models/wav2vec2-base-960h
-```
+The experiment is configured at the top of:
 
-### 2.1 Verify models against the reference snapshot
-
-The repository includes a short validator that checks a local `models/` directory against the reference manifest stored in `scripts/check_models_manifest.json`.
-
-Run:
-```bash
-python scripts/check_models.py /path/to/models
-```
-
-Behavior:
-- compares the full relative file list
-- compares file sizes
-- compares `sha256` for every file
-- ignores Hugging Face `.cache/` files
-- returns exit code `0` on success and non-zero on mismatch
-
-Example success output:
 ```text
-OK: 43 files match in /path/to/models
+scripts/luigi_grid_run.py
 ```
 
-If something differs, the script prints `missing`, `extra`, and `mismatch` sections so you can see exactly which files changed.
+Usually you only need to check these values:
 
----
+```python
+DATASETS = (
+    DatasetSpec("ami", DATASETS_ROOT / "ami", "en", MODELS_ROOT / "wav2vec2-base-960h"),
+    DatasetSpec("gta", DATASETS_ROOT / "gta", "en", MODELS_ROOT / "wav2vec2-base-960h"),
+    DatasetSpec("gcsc", DATASETS_ROOT / "gcsc", "de", MODELS_ROOT / "wav2vec2-large-xlsr-53-german"),
+)
 
-## 3) Verify environment
-
-Run:
-```bash
-bash tests/test_environment.sh
+MAX_WAVS_PER_DATASET = 5
+VADS = ("none", "silero", "webrtc")
+DENOISES = ("none", "deepfilternet")
+STTS = ("faster-whisper", "wav2vec2")
+SNRS = (0, 2, 4, 7, 10, 14, 20, 70)
 ```
 
-This script checks:
-- core Python deps
-- cuDNN loadability (if configured)
-- VAD libs
-- torch CUDA availability
-- faster-whisper / ctranslate2 CUDA device count
-- WER deps
-- DeepFilterNet import
+Each dataset carries its own language and wav2vec2 model. This keeps `ami` and
+`gta` on the English wav2vec2 model, while `gcsc` uses the German wav2vec2
+model. The same dataset language is also passed to faster-whisper for that
+dataset.
 
----
+`MAX_WAVS_PER_DATASET = 5` preserves the subset size used by the original
+ICAIIT runner. Set it to `None` to process every WAV in the configured dataset.
 
-## 4) Run experiments
+For a quick smoke run, narrow the tuples in that same config block, for example:
 
-### 4.1 Batch experiments (Luigi grid)
-Edit `scripts/luigi_grid_run.py` (paths/datasets/models/noise/SNR/methods), then:
+```python
+VADS = ("none", "silero", "webrtc")
+DENOISES = ("none",)
+STTS = ("faster-whisper",)
+SNRS = (10,)
+```
+
+## Run the Experiment
+
+From the repository root:
+
 ```bash
 python scripts/luigi_grid_run.py
 ```
 
-Outputs are written under:
-```
+Outputs are written to:
+
+```text
 outputs/<dataset_name>/
+├── *.json
+└── *__run/
+    └── run.log
 ```
 
-### 4.2 Summarize JSON reports → CSV
+Each JSON report stores the run configuration, transcript, timing information,
+WER when a reference exists, and measured active SNR when noise is used.
+If `SAVE_ALL_STEPS = True`, intermediate audio artifacts are also written under
+each run directory.
+
+## Docker Runner
+
+The native runner above is the default path. If you build the Docker image, the
+same experiment can be launched through the Docker wrapper:
+
 ```bash
-python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
+python scripts/luigi_grid_run_docker.py
 ```
 
----
+`scripts/luigi_grid_run_docker.py` has the same CONFIG block as the native
+runner, but calls `docker/audiopipe` and uses model paths under `/models/`
+inside the container.
 
-## 5) One-shot (fresh machine)
+## Packing Longer Audio Chunks
+
+`scripts/pack_hours.py` combines many short `.wav` + same-stem `.txt` pairs
+into longer `chunk_XXXX.wav` / `chunk_XXXX.txt` files. This is useful when a
+dataset consists of many short clips but the experiment should run on longer
+audio chunks.
 
 ```bash
-conda env create -f environment.yml 
-conda activate pipeline
-bash scripts/install_torch_cu124.sh 
-python -m pip install -e . 
-
-
-export CUDNN_LIB="$CONDA_PREFIX/lib/python3.11/site-packages/nvidia/cudnn/lib"
-export LD_LIBRARY_PATH="$CUDNN_LIB:$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
-
-bash tests/test_environment.sh
-python scripts/luigi_grid_run.py
-python scripts/sum_report.py --root outputs/ds1/ --out outputs/ds1_sum.csv
+python scripts/pack_hours.py \
+  --in-dir data/datasets/source_clips \
+  --out-dir data/datasets/gcsc \
+  --chunk-seconds 3600
 ```
 
----
+## Build CSV Summaries
 
-## Project entry points
+Run this once per dataset output folder:
 
-- Batch grid: `python scripts/luigi_grid_run.py`
-- Summaries: `python scripts/sum_report.py`
-- Single-run CLI: `python -m audiopipe.cli2`
+```bash
+python scripts/sum_report.py --root outputs/gcsc --out outputs/gcsc_summary.csv
+python scripts/sum_report.py --root outputs/gta  --out outputs/gta_summary.csv
+python scripts/sum_report.py --root outputs/ami  --out outputs/ami_summary.csv
+```
+
+## Draw WER/SNR Figures
+
+After summary CSVs exist in `outputs/`:
+
+```bash
+bash scripts/analysis_figures/generate_experiment_figures.sh outputs
+```
+
+This writes figures, plot data, and figure cards under:
+
+```text
+outputs/analysis/
+```
+
+## Run Factor Analysis
+
+```bash
+python scripts/factor_analysis/pipeline_analysis.py \
+  outputs/*_summary.csv \
+  --out-dir outputs/factor_analysis
+```
+
+This writes:
+
+```text
+outputs/factor_analysis/
+├── analysis_outputs.xlsx
+├── cards/
+└── tables/
+```
+
+## Draw Factor-Analysis Figures
+
+```bash
+python scripts/factor_analysis/Figures/generate_selected_factor_figures.py \
+  --analysis-xlsx outputs/factor_analysis/analysis_outputs.xlsx \
+  --out-dir outputs/factor_analysis/selected_figures
+```
+
+The selected figure bundle contains factor-influence plots, trade-off plots,
+paired delta plots, plot-level CSV data, and Markdown cards.

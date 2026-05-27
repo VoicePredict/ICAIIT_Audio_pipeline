@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Docker image with your pipeline installed
 IMAGE="${AUDIOPIPE_IMAGE:-audiopipe:cu124}"
 
 # Host paths
 WORKDIR="${AUDIOPIPE_WORKDIR:-$PWD}"
-MODELS_DIR="${AUDIOPIPE_MODELS_DIR:-/home/fila/models}"
+MODELS_DIR="${AUDIOPIPE_MODELS_DIR:-$WORKDIR/models}"
 
 # Writable cache on host (DO NOT keep cache inside repo if repo can be read-only)
 CACHE_DIR="${AUDIOPIPE_CACHE_DIR:-$HOME/.cache/audiopipe}"
@@ -20,18 +19,18 @@ mkdir -p "$CACHE_DIR" \
 chmod -R u+rwX,g+rwX "$CACHE_DIR" 2>/dev/null || true
 
 # Run container "as if native":
-# - mounts current workdir to /work
+# - mounts current workdir at the same absolute path used on the host
 # - mounts models to /models (read-only)
 # - mounts cache to /cache (writable)
-# - sets cache envs so DF/HF/Torch never try to write to / or /work
+# - sets cache envs so DF/HF/Torch do not write into the repository
 exec docker run --rm -it \
   --gpus all \
   --shm-size=2g \
   -u "$(id -u)":"$(id -g)" \
-  -v "$WORKDIR:/work" \
+  -v "$WORKDIR:$WORKDIR" \
   -v "$MODELS_DIR:/models:ro" \
   -v "$CACHE_DIR:/cache" \
-  -w /work \
+  -w "$WORKDIR" \
   -e XDG_CACHE_HOME=/cache \
   -e HF_HOME=/cache/huggingface \
   -e HF_HUB_CACHE=/cache/huggingface/hub \

@@ -37,6 +37,11 @@ def flatten_report(obj: Dict[str, Any], report_path: Path) -> Dict[str, Any]:
     row["vad_device"] = safe_get(argv, "vad_device")
     row["vad_threshold"] = safe_get(argv, "vad_threshold")
     row["vad_gap_s"] = safe_get(argv, "vad_gap_s")
+    row["webrtc_aggressiveness"] = safe_get(argv, "webrtc_aggressiveness")
+    row["webrtc_speech_ratio"] = safe_get(argv, "webrtc_speech_ratio")
+    row["webrtc_hangover_ms"] = safe_get(argv, "webrtc_hangover_ms")
+    row["silero_min_speech_ms"] = safe_get(argv, "silero_min_speech_ms")
+    row["silero_min_silence_ms"] = safe_get(argv, "silero_min_silence_ms")
 
     row["denoise"] = safe_get(argv, "denoise")
 

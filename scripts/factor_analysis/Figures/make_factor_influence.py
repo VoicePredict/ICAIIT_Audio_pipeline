@@ -40,10 +40,24 @@ INTERACTION_FACTOR_ORDER = {
 
 ANNOT_DECIMALS = 2
 ANNOT_FONTSIZE = 11
+BASE_FONT = 11
+TITLE_FONT = 10
 
 FIG_W = 7.2
 ROW_H = 0.62
 SAVE_DPI = 200
+
+plt.rcParams.update(
+    {
+        "font.size": BASE_FONT,
+        "axes.titlesize": TITLE_FONT,
+        "axes.labelsize": BASE_FONT,
+        "xtick.labelsize": BASE_FONT,
+        "ytick.labelsize": BASE_FONT,
+        "legend.fontsize": BASE_FONT,
+        "legend.title_fontsize": BASE_FONT,
+    }
+)
 
 
 def _sheet_map(xlsx_path: str) -> List[Tuple[str, str, str]]:
@@ -165,16 +179,16 @@ def _plot_grouped_barh(df: pd.DataFrame, dv: str, outdir: Path) -> None:
             )
 
     ax.set_yticks(y0)
-    ax.set_yticklabels(TERM_ORDER)
+    ax.set_yticklabels(TERM_ORDER, fontsize=BASE_FONT)
     ax.invert_yaxis()
 
-    ax.set_xlabel("partial η²")
+    ax.set_xlabel("partial η²", fontsize=BASE_FONT)
     ax.set_xlim(0, xlim_max)
 
     ax.grid(axis="x", alpha=0.25)
-    ax.legend(title="Dataset", loc="best")
+    ax.legend(title="Dataset", loc="best", fontsize=BASE_FONT, title_fontsize=BASE_FONT)
 
-    ax.set_title(f"Effect sizes (partial η²) — {dv}")
+    ax.set_title(f"Effect sizes (partial η²) — {dv}", fontsize=TITLE_FONT)
 
     fig.tight_layout()
     outdir.mkdir(parents=True, exist_ok=True)

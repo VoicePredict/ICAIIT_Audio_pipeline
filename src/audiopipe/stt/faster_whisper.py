@@ -20,6 +20,7 @@ class FasterWhisperSTT(BaseSTT):
         beam_size: int = 5,
         vad_filter: bool = False,           # мы обычно уже делаем VAD сами
         word_timestamps: bool = True,
+        #temperature: float = 0.0,
     ):
         super().__init__(expected_sr=expected_sr, require_mono=True)
 
@@ -31,6 +32,7 @@ class FasterWhisperSTT(BaseSTT):
         self.beam_size = int(beam_size)
         self.vad_filter = bool(vad_filter)
         self.word_timestamps = bool(word_timestamps)
+        #self.temperature = float(temperature)
 
         self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
@@ -54,6 +56,7 @@ class FasterWhisperSTT(BaseSTT):
             beam_size=self.beam_size,
             vad_filter=self.vad_filter,
             word_timestamps=self.word_timestamps,
+            #temperature=self.temperature,
             **kwargs,
         )
 
@@ -95,5 +98,6 @@ class FasterWhisperSTT(BaseSTT):
                 "compute_type": self.compute_type,
                 "task": task,
                 "beam_size": self.beam_size,
+                #"temperature": self.temperature,
             },
         )

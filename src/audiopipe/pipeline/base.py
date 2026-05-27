@@ -8,6 +8,7 @@ from audiopipe.vad.base import BaseVAD
 from audiopipe.stt.base import BaseSTT
 from audiopipe.pipeline.results import PipelineConfig, BasePipelineResult
 
+import numpy as np
 import logging, time
 log = logging.getLogger(__name__)
 
@@ -88,9 +89,21 @@ class BasePipeline(ABC):
         debug["stt"] = getattr(self.stt, "name", None)
         log.info(f"STT: {debug['stt']} chars={len(transcript.text or '')}")
 
+        # Construct audio_speech from the VAD segments
+        parts = []
+        for s in segs:
+            start = max(0, min(int(s.start_s * audio_dn.sr), len(audio_dn.samples)))
+            end = max(0, min(int(s.end_s * audio_dn.sr), len(audio_dn.samples)))
+            if end > start:
+                parts.append(audio_dn.samples[start:end])
+
+        samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+        audio_speech = Audio(samples=samples, sr=audio_dn.sr)
+
         base_result = BasePipelineResult(
             audio_in=audio_in,
             audio_ready=audio_ready,
+            audio_speech=audio_speech,
             audio_denoised=(audio_dn if (self.cfg.use_denoiser and self.denoiser is not None) else None),
             vad_segments=segs,
             transcript=transcript,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import List, Optional
 import numpy as np
 
@@ -8,6 +9,15 @@ from audiopipe.vad.base import BaseVAD
 
 
 import torch
+
+
+def _silero_repo_or_cache() -> tuple[str, Optional[str]]:
+    cache_root = Path(torch.hub.get_dir())
+    for name in ("snakers4_silero-vad_master", "snakers4_silero-vad_main"):
+        candidate = cache_root / name
+        if (candidate / "hubconf.py").exists():
+            return str(candidate), "local"
+    return "snakers4/silero-vad:master", None
 
 class SileroVAD(BaseVAD):
     name = "silero"
@@ -34,12 +44,16 @@ class SileroVAD(BaseVAD):
         self.speech_pad_ms = int(speech_pad_ms)
         self.return_seconds = bool(return_seconds)
 
-        self.model, self.utils = torch.hub.load(
-            repo_or_dir="snakers4/silero-vad",
-            model="silero_vad",
-            force_reload=False,
-            trust_repo=True,
-        )
+        repo_or_dir, source = _silero_repo_or_cache()
+        load_kwargs = {
+            "repo_or_dir": repo_or_dir,
+            "model": "silero_vad",
+            "force_reload": False,
+            "trust_repo": True,
+        }
+        if source is not None:
+            load_kwargs["source"] = source
+        self.model, self.utils = torch.hub.load(**load_kwargs)
         self.model.to(self.device)
         self.model.eval()
 

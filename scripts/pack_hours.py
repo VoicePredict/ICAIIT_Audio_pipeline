@@ -28,7 +28,7 @@ def load_txt_sentence(path: Path) -> str:
     s = path.read_text(encoding="utf-8").strip()
     if not s:
         return ""
-    # аккуратно оформим как "предложение"
+    # Keep chunk references readable when several files are joined.
     if s[-1] not in ".!?":
         s += "."
     return s
@@ -94,14 +94,14 @@ def main():
         x = load_wav_mono_resample(wav_path, sr)
         line = load_txt_sentence(txt_path)
 
-        # если текущий чанк не пустой — добавим gap перед новым куском
+        # Add a short silence gap between source files inside a chunk.
         add_gap = (cur_len > 0 and gap is not None and len(gap) > 0)
 
         add_len = len(x) + (len(gap) if add_gap else 0)
         cur_sec = cur_len / sr
         add_sec = add_len / sr
 
-        # если добавление превысит лимит и чанк уже что-то содержит — закрываем чанк
+        # If the next file would exceed the chunk limit, close the current chunk.
         if cur_len > 0 and (cur_sec + add_sec) > chunk_lim:
             flush()
 

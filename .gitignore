@@ -1,3 +1,43 @@
-.DS_Store
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local environments
+.env
+.venv/
+venv/
+env/
+
+# OS/editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Experiment inputs that are usually large or licensed separately
+data/datasets/*
+!data/datasets/.gitkeep
+data/noises/*
+!data/noises/.gitkeep
+
+# Downloaded model weights
+models/*
+!models/.gitkeep
+
+# Generated experiment outputs
+outputs/
+reports/
+analysis_outputs/
+*.log
+*.tmp
+
+# Notebook runtime state
+.ipynb_checkpoints/

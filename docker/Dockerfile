@@ -28,17 +28,19 @@ RUN python -m pip install torch torchvision torchaudio --index-url https://downl
 
 # deps (incl webrtc + setuptools)
 RUN python -m pip install \
-    "setuptools>=82" \
-    "numpy==2.2.2" "scipy==1.15.1" "requests==2.32.3" \
+    "setuptools<82" \
+    "numpy==1.26.4" "scipy==1.15.1" "requests==2.32.3" \
     "soundfile==0.13.1" "soxr==0.5.0.post1" \
     "webrtcvad-wheels==2.0.11.post1" \
     "ctranslate2==4.6.0" "faster-whisper==1.1.0" \
     "transformers==4.56.2" "accelerate==1.10.1" "huggingface_hub>=0.34,<1.0" \
-    "jiwer==3.1.0" "rich==13.9.4" "luigi==3.6.0"
+    "jiwer==3.1.0" "rich==13.9.4" "luigi==3.6.0" \
+    "pandas==2.2.3" "matplotlib==3.10.0" "seaborn==0.13.2" \
+    "statsmodels==0.14.4" "patsy==1.0.1" "openpyxl==3.1.5" "xlsxwriter==3.2.2"
 
 RUN pip install --no-cache-dir deepfilternet==0.5.6
 
-COPY pyproject.toml README.md LICENSE* /app/
+COPY pyproject.toml README.md /app/
 COPY src /app/src
 RUN python -m pip install -e .
 

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional, List, Tuple
 import numpy as np
 
+import requests
 import soundfile as sf
 import soxr
 
@@ -121,7 +123,6 @@ class PipelineResult:
     reference_text: str
     evaluation: EvaluationResult
     debug: Dict[str, Any] = None
-
 
 
 

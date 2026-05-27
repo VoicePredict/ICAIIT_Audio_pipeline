@@ -19,6 +19,7 @@ class WebRtcVAD(BaseVAD):
         require_mono: bool = True,
         speech_ratio: float = 0.6,
         hangover_ms: int = 200,
+        pad_ms: int = 200,
     ):
         super().__init__(expected_sr=expected_sr, require_mono=require_mono)
 
@@ -33,6 +34,7 @@ class WebRtcVAD(BaseVAD):
         self.frame_ms = int(frame_ms)
         self.speech_ratio = float(speech_ratio)
         self.hangover_ms = int(hangover_ms)
+        self.pad_ms = int(pad_ms)
 
     def _infer_segments(self, audio: Audio) -> List[Segment]:
         pcm16 = self._float32_to_pcm16(audio.samples)
@@ -75,18 +77,22 @@ class WebRtcVAD(BaseVAD):
                     if i - last_true <= hang_frames:
                         continue
                     end_i = last_true + 1
+                    start_s = max(0.0, (start_i * self.frame_ms - self.pad_ms) / 1000.0)
+                    end_s = min(audio.duration_s, (end_i * self.frame_ms + self.pad_ms) / 1000.0)
                     segs.append(Segment(
-                        start_s=(start_i * self.frame_ms) / 1000.0,
-                        end_s=(end_i * self.frame_ms) / 1000.0,
+                        start_s=start_s,
+                        end_s=end_s,
                         meta={"aggr": self.aggressiveness, "frame_ms": self.frame_ms},
                     ))
                     in_speech = False
 
         if in_speech:
             end_i = last_true + 1
+            start_s = max(0.0, (start_i * self.frame_ms - self.pad_ms) / 1000.0)
+            end_s = min(audio.duration_s, (end_i * self.frame_ms + self.pad_ms) / 1000.0)
             segs.append(Segment(
-                start_s=(start_i * self.frame_ms) / 1000.0,
-                end_s=min(audio.duration_s, (end_i * self.frame_ms) / 1000.0),
+                start_s=start_s,
+                end_s=end_s,
                 meta={"aggr": self.aggressiveness, "frame_ms": self.frame_ms},
             ))
 
