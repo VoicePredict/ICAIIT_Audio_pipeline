@@ -1,4 +1,4 @@
-# ICAIIT Audio Pipeline
+# NS/VAD/STT Audio Pipeline
 
 This repository contains an experiment pipeline for comparing speech
 recognition robustness under noise. It evaluates combinations of:
@@ -26,22 +26,19 @@ WAV/TXT/noise format.
 ├── environment.yml
 ├── pyproject.toml
 ├── data/
-│   ├── Manifest-Used_Audio.csv # experiment manifest from the study
-│   ├── datasets/               # local datasets, ignored by git
-│   ├── noises/                 # local noise WAV files, ignored by git
-│   └── samples/                # small sample WAV/TXT/noise files
-├── models/                     # downloaded ASR models, ignored by git
-├── outputs/                    # generated reports, logs, audio, CSVs, figures
+│   ├── datasets/              # local datasets, ignored by git
+│   ├── noises/                # local noise WAV files, ignored by git
+│   └── samples/               # small sample WAV/TXT/noise files
+├── models/                    # downloaded ASR models, ignored by git
+├── outputs/                   # generated reports, logs, audio, CSVs, figures
 ├── scripts/
-│   ├── luigi_grid_run.py       # main experiment runner
+│   ├── luigi_grid_run.py      # main experiment runner
 │   ├── luigi_grid_run_docker.py
-│   ├── pack_hours.py           # pack short wav/txt pairs into longer chunks
-│   ├── check_models.py         # verify downloaded model files
-│   ├── check_models_manifest.json
-│   ├── sum_report.py           # JSON reports -> CSV summaries
-│   ├── analysis_figures/       # WER/SNR figures
-│   └── factor_analysis/        # factor analysis and its figures
-├── src/audiopipe/              # pipeline implementation
+│   ├── pack_hours.py          # pack short wav/txt pairs into longer chunks
+│   ├── sum_report.py          # JSON reports -> CSV summaries
+│   ├── analysis_figures/      # WER/SNR figures
+│   └── factor_analysis/       # factor analysis and its figures
+├── src/audiopipe/             # pipeline implementation
 └── tests/
 ```
 
@@ -54,9 +51,9 @@ Default layout expected by `scripts/luigi_grid_run.py`:
 
 ```text
 data/datasets/
-├── ami/
+├── gcsc/
 ├── gta/
-└── gcsc/
+└── ami/
 ```
 
 The runner searches each dataset folder recursively for `*.wav` files.
@@ -72,15 +69,14 @@ data/datasets/gcsc/
 └── sample_002.txt
 ```
 
-The default ICAIIT runner uses the included sample noise file:
+Noise audio is also local and ignored by git:
 
 ```text
-data/samples/noise.wav
+data/noises/noise.wav
 ```
 
-To use another noise file, edit `NOISE_WAV` in the CONFIG block at the top of
-`scripts/luigi_grid_run.py`. Local noise files can be placed under
-`data/noises/`, which is ignored by git.
+If `data/noises/noise.wav` exists, the grid runs the configured SNR conditions.
+If it does not exist, the grid runs clean-audio conditions only.
 
 Small example files are included separately:
 
@@ -134,12 +130,6 @@ huggingface-cli download jonatasgrosman/wav2vec2-large-xlsr-53-german \
 
 Silero VAD may download its model through `torch.hub` on first use.
 
-To verify that the local model directory matches the recorded file manifest:
-
-```bash
-python scripts/check_models.py models
-```
-
 ## Configure the Experiment
 
 The experiment is configured at the top of:
@@ -151,13 +141,12 @@ scripts/luigi_grid_run.py
 Usually you only need to check these values:
 
 ```python
-DATASETS = (
+DATASETS: list[DatasetSpec] = [
     DatasetSpec("ami", DATASETS_ROOT / "ami", "en", MODELS_ROOT / "wav2vec2-base-960h"),
     DatasetSpec("gta", DATASETS_ROOT / "gta", "en", MODELS_ROOT / "wav2vec2-base-960h"),
     DatasetSpec("gcsc", DATASETS_ROOT / "gcsc", "de", MODELS_ROOT / "wav2vec2-large-xlsr-53-german"),
-)
+]
 
-MAX_WAVS_PER_DATASET = 5
 VADS = ("none", "silero", "webrtc")
 DENOISES = ("none", "deepfilternet")
 STTS = ("faster-whisper", "wav2vec2")
@@ -169,13 +158,10 @@ Each dataset carries its own language and wav2vec2 model. This keeps `ami` and
 model. The same dataset language is also passed to faster-whisper for that
 dataset.
 
-`MAX_WAVS_PER_DATASET = 5` preserves the subset size used by the original
-ICAIIT runner. Set it to `None` to process every WAV in the configured dataset.
-
 For a quick smoke run, narrow the tuples in that same config block, for example:
 
 ```python
-VADS = ("none", "silero", "webrtc")
+VADS = ("webrtc",)
 DENOISES = ("none",)
 STTS = ("faster-whisper",)
 SNRS = (10,)
@@ -195,13 +181,12 @@ Outputs are written to:
 outputs/<dataset_name>/
 ├── *.json
 └── *__run/
-    └── run.log
+    ├── run.log
+    └── steps/
 ```
 
 Each JSON report stores the run configuration, transcript, timing information,
 WER when a reference exists, and measured active SNR when noise is used.
-If `SAVE_ALL_STEPS = True`, intermediate audio artifacts are also written under
-each run directory.
 
 ## Docker Runner
 
